@@ -5,6 +5,7 @@ library PocketServer;
   lists the paired phones plus "Add phone..."; below a phone is its shared storage. }
 
 {$mode objfpc}{$H+}
+{$R version.res} // build.ps1 makes it from version.rc with fpcres
 
 uses
   Windows, Classes, SysUtils, IniFiles, PhoneClient, WfxPlugin;
@@ -15,7 +16,7 @@ const
   NoDateHigh = $FFFFFFFF; // TC: no date for this entry
   NoDateLow = $FFFFFFFE;
   UnixEpochMs = 11644473600000; // 1601-01-01 to 1970-01-01
-  BlockSize = 1048576;
+  BlockSize = 4194304; // fewer round trips; the phone syncs each block to flash
 
 type
   TFindEntry = record

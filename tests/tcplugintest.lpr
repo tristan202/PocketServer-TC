@@ -295,7 +295,7 @@ begin
 end;
 
 const
-  TSizes: array[0..1] of Integer = (0, 1048577); // empty, and one byte past a block
+  TSizes: array[0..1] of Integer = (0, 4194305); // empty, and one byte past a 4 MB block
 
 procedure TestTransfer;
 var
@@ -336,7 +336,7 @@ begin
   Check(Put(Loc + 'new.txt', '\Testphone\Up\' + Odd, 0) = FS_FILE_EXISTS, 'upload over a file asks first');
   Check(SameBytes(Loc + Odd, Up + Odd), 'and leaves it untouched');
 
-  WriteBytes(Loc + 'big.bin', 3 * 1048576, 9);
+  WriteBytes(Loc + 'big.bin', 12 * 1048576, 9);
   AbortAfter := 2;
   Check(Put(Loc + 'big.bin', '\Testphone\Up\' + Odd, FS_COPYFLAGS_OVERWRITE) = FS_FILE_USERABORT, 'cancelled upload');
   AbortAfter := 0;
@@ -344,7 +344,7 @@ begin
   Check(Put(Loc + 'new.txt', '\Testphone\Up\' + Odd, FS_COPYFLAGS_OVERWRITE) = FS_FILE_OK, 'upload with overwrite');
   Check(SameBytes(Loc + 'new.txt', Up + Odd), 'overwrite replaces the target');
 
-  WriteBytes(Up + 'big.bin', 3 * 1048576, 5);
+  WriteBytes(Up + 'big.bin', 12 * 1048576, 5);
   AbortAfter := 2;
   Check(Get('\Testphone\Up\big.bin', Down + 'big.bin', 0) = FS_FILE_USERABORT, 'cancelled download');
   AbortAfter := 0;
@@ -390,6 +390,29 @@ begin
     'cannot take the name of Add phone...');
   Check(FsRenMovFileW(PWideChar(U('\Min Pixel æ')), '\Testphone', True, False, nil) = FS_FILE_OK, 'rename back');
   Check(Has('\', 'Testphone') and not Has('\', 'Min Pixel æ'), 'root shows the phone''s own name again');
+end;
+
+procedure TestVersion;
+var
+  Dll: UnicodeString;
+  Size, H: DWORD;
+  Buf: TBytes;
+  Info: PVSFixedFileInfo;
+  Len: UINT;
+  V: string;
+begin
+  WriteLn('== version info');
+  Dll := UTF8Decode(ExtractFilePath(ParamStr(0)) + 'PocketServer.wfx64');
+  V := '';
+  Size := GetFileVersionInfoSizeW(PWideChar(Dll), @H);
+  if Size > 0 then
+  begin
+    SetLength(Buf, Size);
+    if GetFileVersionInfoW(PWideChar(Dll), 0, Size, @Buf[0]) and VerQueryValueW(@Buf[0], '\', Pointer(Info), Len) then
+      V := Format('%d.%d.%d.%d', [Info^.dwFileVersionMS shr 16, Info^.dwFileVersionMS and $FFFF,
+        Info^.dwFileVersionLS shr 16, Info^.dwFileVersionLS and $FFFF]);
+  end;
+  Check(V = '1.1.0.0', 'the DLL says version 1.1.0.0 (' + V + ')');
 end;
 
 procedure TestOldIni;
@@ -489,6 +512,7 @@ begin
   StartServer;
   try
     TestPairName;
+    TestVersion;
     TestOldIni;
     TestRootAndPairing; // the code changes after a pairing: pair once
     TestTransfer;
