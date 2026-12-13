@@ -5,8 +5,8 @@ library PocketServer;
   lists the paired phones plus "Add phone..."; below a phone is its shared storage. }
 
 {$mode objfpc}{$H+}
-{$R version.res}
-{$R icons.res} // build.ps1 makes it from version.rc with fpcres
+{$R version.res} // build.ps1 makes both from the .rc files with fpcres
+{$R icons.res}
 
 uses
   Windows, Classes, SysUtils, IniFiles, PhoneClient, WfxPlugin;
@@ -302,6 +302,16 @@ end;
 
 { ---- exports ---- }
 
+{ 1.0 was called TidyTag Phone: keep its pairings (the old file stays where it was). }
+procedure CarryOverOldIni;
+var
+  Old: string;
+begin
+  Old := ExtractFilePath(PhoneSettingsFile) + 'tidytagphone.ini';
+  if not FileExists(PhoneSettingsFile) and FileExists(Old) then
+    CopyFileW(PWideChar(UTF8Decode(Old)), PWideChar(UTF8Decode(PhoneSettingsFile)), True);
+end;
+
 function FsInitW(Nr: Integer; Progress: TProgressProcW; Log: TLogProcW; Request: TRequestProcW): Integer; stdcall;
 var
   S: string;
@@ -315,10 +325,7 @@ begin
   if S <> '' then PhoneSettingsFile := S;
   if PhoneSettingsFile = '' then // never TidyTag's own settings
     PhoneSettingsFile := ExtractFilePath(GetModuleName(HInstance)) + 'pocketserver.ini';
-  // 1.0 was called TidyTag Phone: keep its pairings (the old file stays where it was)
-  S := ExtractFilePath(PhoneSettingsFile) + 'tidytagphone.ini';
-  if not FileExists(PhoneSettingsFile) and FileExists(S) then
-    CopyFileW(PWideChar(UTF8Decode(S)), PWideChar(UTF8Decode(PhoneSettingsFile)), True);
+  CarryOverOldIni;
   S := SysUtils.GetEnvironmentVariable('POCKETSERVER_DISCOVERY_PORT');
   if S <> '' then PhoneDiscoveryPort := StrToIntDef(S, PhoneDiscoveryPort);
   Result := 0;
@@ -339,6 +346,7 @@ begin
   S := StrPas(Dps^.DefaultIniName);
   SetCodePage(S, GetACP, False); // the bytes are in Windows' ANSI code page, not this DLL's UTF-8
   PhoneSettingsFile := ExtractFilePath(UTF8Encode(UnicodeString(S))) + 'pocketserver.ini';
+  CarryOverOldIni;
 end;
 
 procedure FsGetDefRootName(DefRootName: PAnsiChar; MaxLen: Integer); stdcall;

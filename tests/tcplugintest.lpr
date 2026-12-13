@@ -8,7 +8,7 @@ program tcplugintest;
 {$codepage utf8}
 
 uses
-  Windows, Classes, SysUtils, IniFiles, Process, PhoneClient;
+  Windows, Classes, SysUtils, IniFiles, Process, PhoneClient, WfxPlugin;
 
 const
   Port = 47230;
@@ -63,6 +63,7 @@ var
   FsRenMovFileW: TFsRenMovFileW;
   FsSetTimeW: TFsSetTimeW;
   FsGetBackgroundFlags: TFsGetBackgroundFlags;
+  FsSetDefaultParams: procedure(Dps: PFsDefaultParamStruct); stdcall;
   FsExtractCustomIconW: TFsExtractCustomIconW;
   FsGetPreviewBitmapW: TFsGetPreviewBitmapW;
   LogText: string = '';
@@ -560,6 +561,34 @@ begin
   Check(V = '1.1.0.0', 'the DLL says version 1.1.0.0 (' + V + ')');
 end;
 
+{ In TC the ini sits next to wincmd.ini: TC says where right after FsInit. }
+procedure UseTcFolder(const Dir: string);
+var
+  Dps: TFsDefaultParamStruct;
+begin
+  FillChar(Dps, SizeOf(Dps), 0);
+  Dps.Size := SizeOf(Dps);
+  StrPLCopy(Dps.DefaultIniName, Dir + 'wincmd.ini', MAX_PATH - 1);
+  FsSetDefaultParams(@Dps);
+end;
+
+procedure TestOldIniNextToWincmd;
+begin
+  ForceDirectories(Work + 'tc');
+  with TStringList.Create do
+  try
+    Add('[Phones]');
+    Add('old2-id=Old2|192.0.2.2|1|t');
+    SaveToFile(Work + 'tc\tidytagphone.ini');
+  finally
+    Free;
+  end;
+  UseTcFolder(Work + 'tc\');
+  Check(Has('\', 'Old2'), 'old ini next to wincmd.ini is copied too');
+  UseTcFolder(Work); // back to the test's own ini (POCKETSERVER_INI is the same file)
+  Check(not Has('\', 'Old2'), 'and the test''s own ini is used again');
+end;
+
 procedure TestAppVersion;
 var
   I: TPhoneInfo;
@@ -650,7 +679,7 @@ begin
   P('FsFindFirst');
   P('FsFindNext');
   P('FsGetDefRootName');
-  P('FsSetDefaultParams');
+  Pointer(FsSetDefaultParams) := P('FsSetDefaultParams');
 end;
 
 begin
@@ -687,6 +716,7 @@ begin
     TestVersion;
     TestOldIni;
     TestAppVersion;
+    TestOldIniNextToWincmd;
     TestRootAndPairing; // the code changes after a pairing: pair once
     TestTransfer;
     TestFolders;
