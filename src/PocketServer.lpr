@@ -479,6 +479,26 @@ begin
   Result := Result and (P <> nil);
 end;
 
+{ Like PhoneFile, but with a connection of its own that the caller frees: transfers run on TC's
+  background threads, and a WinInet connection must not be shared between threads. Only finding
+  the phone (ini, aliases, discovery) holds the lock; the data moves without it. }
+function TransferFile(Path: PWideChar; out P: TPhone; out Rel: string): Boolean;
+var
+  Name: string;
+begin
+  P := nil;
+  EnterCriticalSection(Lock);
+  try
+    Result := SplitPath(Path, Name, Rel) and (Rel <> '');
+    if not Result then Exit;
+    P := PhoneByName(Name);
+    if P = nil then Unreachable(Name, 'not reachable');
+    Result := P <> nil;
+  finally
+    LeaveCriticalSection(Lock);
+  end;
+end;
+
 function ProgressAbort(Src, Dst: PWideChar; Done, Total: Int64): Boolean;
 var
   Pct: Integer;
@@ -504,14 +524,14 @@ var
   Local: UnicodeString;
   Ok: Boolean;
 begin
-  EnterCriticalSection(Lock);
+  P := nil;
   try
     Result := FS_FILE_READERROR;
     Local := LocalName;
     if CopyFlags and FS_COPYFLAGS_RESUME <> 0 then Exit(FS_FILE_NOTSUPPORTED);
     if (CopyFlags and FS_COPYFLAGS_OVERWRITE = 0) and FileExists(UTF8Encode(Local)) then Exit(FS_FILE_EXISTS);
     try
-      if not PhoneFile(RemoteName, P, Rel) then Exit;
+      if not TransferFile(RemoteName, P, Rel) then Exit;
       if not P.Stat(Rel, E) then Exit(FS_FILE_NOTFOUND);
       if E.IsDir then Exit(FS_FILE_NOTSUPPORTED);
       Ok := False;
@@ -549,7 +569,7 @@ begin
       end;
     end;
   finally
-    LeaveCriticalSection(Lock);
+    P.Free;
   end;
 end;
 
@@ -567,13 +587,13 @@ var
   T: TFileTime;
   Local: UnicodeString;
 begin
-  EnterCriticalSection(Lock);
+  P := nil;
   try
     Result := FS_FILE_WRITEERROR;
     Local := LocalName;
     if CopyFlags and FS_COPYFLAGS_RESUME <> 0 then Exit(FS_FILE_NOTSUPPORTED);
     try
-      if not PhoneFile(RemoteName, P, Rel) then Exit;
+      if not TransferFile(RemoteName, P, Rel) then Exit;
       if P.Stat(Rel, E) then
       begin
         if E.IsDir then Exit;
@@ -614,7 +634,7 @@ begin
       end;
     end;
   finally
-    LeaveCriticalSection(Lock);
+    P.Free;
   end;
 end;
 
@@ -721,7 +741,14 @@ begin
   end;
 end;
 
+{ TC may run uploads and downloads on its background threads, and asks the user first. }
+function FsGetBackgroundFlags: Integer; stdcall;
+begin
+  Result := BG_DOWNLOAD or BG_UPLOAD or BG_ASK_USER;
+end;
+
 exports
+  FsGetBackgroundFlags,
   FsInit, FsInitW, FsSetDefaultParams, FsGetDefRootName,
   FsFindFirst, FsFindNext, FsFindFirstW, FsFindNextW, FsFindClose,
   FsExecuteFileW, FsDeleteFileW, FsGetFileW, FsPutFileW, FsMkDirW, FsRemoveDirW,

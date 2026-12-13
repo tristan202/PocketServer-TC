@@ -39,6 +39,7 @@ type
   TFsMkDirW = function(Path: PWideChar): BOOL; stdcall;
   TFsRemoveDirW = function(RemoteName: PWideChar): BOOL; stdcall;
   TFsRenMovFileW = function(OldName, NewName: PWideChar; Move, OverWrite: BOOL; RemoteInfo: Pointer): Integer; stdcall;
+  TFsGetBackgroundFlags = function: Integer; stdcall;
   TFsSetTimeW = function(RemoteName: PWideChar; CreationTime, LastAccessTime, LastWriteTime: PFileTime): BOOL; stdcall;
 
 var
@@ -59,6 +60,8 @@ var
   FsRemoveDirW: TFsRemoveDirW;
   FsRenMovFileW: TFsRenMovFileW;
   FsSetTimeW: TFsSetTimeW;
+  FsGetBackgroundFlags: TFsGetBackgroundFlags;
+  SlowThread: TThreadID = 0; // progress calls from this thread take 300 ms (a slow transfer)
   Messages: Integer = 0;
   AbortAfter: Integer = 0; // the progress callback cancels on this call (0 = never)
   ProgressCalls: Integer = 0;
@@ -76,6 +79,11 @@ end;
 
 function Progress(PluginNr: Integer; SourceName, TargetName: PWideChar; PercentDone: Integer): Integer; stdcall;
 begin
+  if GetCurrentThreadId = SlowThread then
+  begin
+    Sleep(300);
+    Exit(0);
+  end;
   Inc(ProgressCalls);
   if (AbortAfter > 0) and (ProgressCalls >= AbortAfter) then Result := 1 else Result := 0;
 end;
@@ -356,6 +364,51 @@ begin
   Check(FileExists(Down + 'moved.txt') and not FileExists(Up + 'moved.txt'), 'move download deletes the phone file');
 end;
 
+type
+  TDownload = class(TThread)
+    Remote, Local: UnicodeString;
+    Res: Integer;
+    Running: Boolean;
+  protected
+    procedure Execute; override;
+  end;
+
+procedure TDownload.Execute;
+begin
+  SlowThread := GetCurrentThreadId;
+  Res := FsGetFileW(PWideChar(Remote), PWideChar(Local), FS_COPYFLAGS_OVERWRITE, nil);
+  Running := False;
+end;
+
+procedure TestBackground;
+var
+  D: TDownload;
+  I, Ok, During: Integer;
+begin
+  WriteLn('== background copies');
+  Check(FsGetBackgroundFlags() = 7, 'TC may copy in the background and asks the user');
+  WriteBytes(Work + 'root\Up\bg.bin', 12 * 1048576, 4);
+  D := TDownload.Create(True);
+  D.Remote := '\Testphone\Up\bg.bin';
+  D.Local := U(Work + 'down\bg.bin');
+  D.Running := True;
+  D.Start;
+  Sleep(100);
+  Ok := 0;
+  During := 0;
+  for I := 1 to 5 do
+  begin
+    if Has('\Testphone\', 'top.bin') then Inc(Ok);
+    if D.Running then Inc(During);
+  end;
+  D.WaitFor;
+  Check(Ok = 5, 'listing works during a transfer');
+  Check(During >= 3, Format('listing during a transfer on another thread (%d of 5 while it ran)', [During]));
+  Check((D.Res = FS_FILE_OK) and SameBytes(Work + 'down\bg.bin', Work + 'root\Up\bg.bin'), 'the background download is complete');
+  D.Free;
+  SlowThread := 0;
+end;
+
 procedure TestFolders;
 var
   T: TFileTime;
@@ -474,6 +527,7 @@ begin
   Pointer(FsRemoveDirW) := P('FsRemoveDirW');
   Pointer(FsRenMovFileW) := P('FsRenMovFileW');
   Pointer(FsSetTimeW) := P('FsSetTimeW');
+  Pointer(FsGetBackgroundFlags) := P('FsGetBackgroundFlags');
   P('FsInit');
   P('FsFindFirst');
   P('FsFindNext');
@@ -517,6 +571,7 @@ begin
     TestRootAndPairing; // the code changes after a pairing: pair once
     TestTransfer;
     TestFolders;
+    TestBackground;
     TestRenamePhone;
     TestUnreachable;
     TestForget;

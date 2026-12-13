@@ -27,6 +27,10 @@ const
   FS_COPYFLAGS_RESUME = 2;
   FS_COPYFLAGS_MOVE = 4;
 
+  BG_DOWNLOAD = 1;
+  BG_UPLOAD = 2;
+  BG_ASK_USER = 4;
+
   RT_Other = 0;
   RT_MsgOK = 8;
 
