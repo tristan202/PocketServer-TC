@@ -1,6 +1,6 @@
 [plugininstall]
-description=TidyTag Phone: Android over Wi-Fi via TidyTag Companion
+description=Pocket Server: an Android phone over Wi-Fi via the Pocket Server app
 type=wfx
-file=TidyTagPhone.wfx
-file64=TidyTagPhone.wfx64
-defaultdir=TidyTagPhone
+file=PocketServer.wfx
+file64=PocketServer.wfx64
+defaultdir=PocketServer

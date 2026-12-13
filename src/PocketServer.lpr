@@ -1,6 +1,6 @@
-library TidyTagPhone;
+library PocketServer;
 
-{ Total Commander file system plugin: an Android phone over Wi-Fi through TidyTag Companion
+{ Total Commander file system plugin: an Android phone over Wi-Fi through the Pocket Server app
   (protocol: https://github.com/tristan202/TidyTag/blob/main/docs/phone-protocol.md). The root
   lists the paired phones plus "Add phone..."; below a phone is its shared storage. }
 
@@ -10,7 +10,7 @@ uses
   Windows, Classes, SysUtils, IniFiles, PhoneClient, WfxPlugin;
 
 const
-  RootName = 'TidyTag Phone';
+  RootName = 'Pocket Server';
   AddPhone = 'Add phone...';
   NoDateHigh = $FFFFFFFF; // TC: no date for this entry
   NoDateLow = $FFFFFFFE;
@@ -152,7 +152,7 @@ begin
   if not ToldUnreachable then
   begin
     ToldUnreachable := True;
-    Tell('Cannot reach "' + Name + '". Start TidyTag Companion on the phone and check that it is on the same Wi-Fi as this PC.');
+    Tell('Cannot reach "' + Name + '". Start Pocket Server on the phone and check that it is on the same Wi-Fi as this PC.');
   end;
   SetLastError(ERROR_NOT_READY);
 end;
@@ -250,7 +250,7 @@ begin
   Found := DiscoverPhones;
   if Length(Found) = 0 then
   begin
-    Tell('No phone found. Start TidyTag Companion on the phone and check that it is on the same Wi-Fi as this PC.');
+    Tell('No phone found. Start Pocket Server on the phone and check that it is on the same Wi-Fi as this PC.');
     Exit;
   end;
   Pick := Found[0];
@@ -264,12 +264,12 @@ begin
     if (N < 1) or (N > Length(Found)) then Exit;
     Pick := Found[N - 1];
   end;
-  if not Ask('Type the pairing code shown in TidyTag Companion on "' + Pick.Name + '":', Answer) then
+  if not Ask('Type the pairing code shown in Pocket Server on "' + Pick.Name + '":', Answer) then
     Exit(FS_EXEC_OK);
   try
     if not PairPhone(Pick, Answer, Token) then
     begin
-      Tell('Wrong code, or pairing is closed. Open TidyTag Companion on the phone and try again.');
+      Tell('Wrong code, or pairing is closed. Open Pocket Server on the phone and try again.');
       Exit;
     end;
   except
@@ -296,11 +296,15 @@ begin
   LogW := Log;
   RequestW := Request;
   PairAppName := 'Total Commander'; // the phone lists this pairing as "Total Commander (<PC>)"
-  S := SysUtils.GetEnvironmentVariable('TIDYTAGPHONE_INI'); // the tests' own ini
+  S := SysUtils.GetEnvironmentVariable('POCKETSERVER_INI'); // the tests' own ini
   if S <> '' then PhoneSettingsFile := S;
   if PhoneSettingsFile = '' then // never TidyTag's own settings
-    PhoneSettingsFile := ExtractFilePath(GetModuleName(HInstance)) + 'tidytagphone.ini';
-  S := SysUtils.GetEnvironmentVariable('TIDYTAGPHONE_DISCOVERY_PORT');
+    PhoneSettingsFile := ExtractFilePath(GetModuleName(HInstance)) + 'pocketserver.ini';
+  // 1.0 was called TidyTag Phone: keep its pairings (the old file stays where it was)
+  S := ExtractFilePath(PhoneSettingsFile) + 'tidytagphone.ini';
+  if not FileExists(PhoneSettingsFile) and FileExists(S) then
+    CopyFileW(PWideChar(UTF8Decode(S)), PWideChar(UTF8Decode(PhoneSettingsFile)), True);
+  S := SysUtils.GetEnvironmentVariable('POCKETSERVER_DISCOVERY_PORT');
   if S <> '' then PhoneDiscoveryPort := StrToIntDef(S, PhoneDiscoveryPort);
   Result := 0;
 end;
@@ -319,7 +323,7 @@ begin
   if Dps = nil then Exit;
   S := StrPas(Dps^.DefaultIniName);
   SetCodePage(S, GetACP, False); // the bytes are in Windows' ANSI code page, not this DLL's UTF-8
-  PhoneSettingsFile := ExtractFilePath(UTF8Encode(UnicodeString(S))) + 'tidytagphone.ini';
+  PhoneSettingsFile := ExtractFilePath(UTF8Encode(UnicodeString(S))) + 'pocketserver.ini';
 end;
 
 procedure FsGetDefRootName(DefRootName: PAnsiChar; MaxLen: Integer); stdcall;
@@ -455,7 +459,7 @@ begin
     except
       on X: Exception do
         if Pos('/v1/delete', X.Message) > 0 then // an app from before the endpoint answers 404 on its path
-          Tell('Update TidyTag Companion on the phone: this version cannot delete files.')
+          Tell('Update Pocket Server on the phone: this version cannot delete files.')
         else LogLine(MSGTYPE_IMPORTANTERROR, X.Message);
     end;
   finally

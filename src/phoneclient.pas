@@ -1,7 +1,7 @@
 { Copied from TidyTag 1.x (src/phoneclient.pas, GPL-3.0); TidyTag's settings unit is left out. }
 unit PhoneClient;
 
-{ Talks to TidyTag Companion on an Android phone (docs/phone-protocol.md): HTTP over the
+{ Talks to Pocket Server (formerly TidyTag Companion) on an Android phone (docs/phone-protocol.md): HTTP over the
   local network with a pairing token, UDP broadcast to find phones, and the list of paired
   phones in the settings. Errors raise EPhoneError with a text for the user. No LCL. }
 
@@ -96,7 +96,7 @@ uses
   Windows, WinInet, WinSock2, IniFiles, fpjson, jsonparser, base64;
 
 resourcestring
-  rsTelefonSvarerIkke = 'The phone does not answer (%s). Is TidyTag Companion switched on, and is the phone on the same Wi-Fi?';
+  rsTelefonSvarerIkke = 'The phone does not answer (%s). Is Pocket Server switched on, and is the phone on the same Wi-Fi?';
   rsTelefonFejl = 'The phone answered: %s';
   rsIkkeParret = 'The phone no longer knows this PC. Forget it (F8) and pair again with "Add phone...".';
 

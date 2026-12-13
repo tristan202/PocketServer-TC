@@ -1,6 +1,6 @@
 program tcplugintest;
 
-{ Checks bin\TidyTagPhone.wfx64 (the Total Commander plugin) against the companion's desktop
+{ Checks bin\PocketServer.wfx64 (the Total Commander plugin) against the companion's desktop
   jar serving a scratch folder. Loads the DLL and calls its Fs* exports like TC does.
   Usage: tcplugintest <work folder> <companion-desktop.jar> [<java.exe>] }
 
@@ -392,6 +392,14 @@ begin
   Check(Has('\', 'Testphone') and not Has('\', 'Min Pixel æ'), 'root shows the phone''s own name again');
 end;
 
+procedure TestOldIni;
+begin
+  WriteLn('== pairings from TidyTag Phone 1.0');
+  Check(Has('\', 'Old'), 'old ini is copied to pocketserver.ini');
+  Check(FsDeleteFileW('\Old') and not Has('\', 'Old'), 'and the old phone can be forgotten');
+  Check(FileExists(Work + 'tidytagphone.ini'), 'the old ini is left where it was');
+end;
+
 procedure TestForget;
 begin
   WriteLn('== forget');
@@ -461,17 +469,27 @@ begin
   Work := IncludeTrailingPathDelimiter(ParamStr(1));
   Jar := ParamStr(2);
   if ParamCount >= 3 then Java := ParamStr(3) else Java := 'java';
-  DeleteFile(Work + 'tidytagphone.ini');
+  DeleteFile(Work + 'pocketserver.ini');
+  // a pairing from 1.0 (TidyTag Phone) must survive the rename
+  with TStringList.Create do
+  try
+    Add('[Phones]');
+    Add('old-id=Old|192.0.2.1|1|t');
+    SaveToFile(Work + 'tidytagphone.ini');
+  finally
+    Free;
+  end;
   ForceDirectories(Work + 'root\Music');
   WriteBytes(Work + 'root\top.bin', 1234);
   WriteBytes(Work + 'root\Music\a.mp3', 5000);
-  SetEnvironmentVariable('TIDYTAGPHONE_INI', PChar(Work + 'tidytagphone.ini')); // never TC's real ini
-  SetEnvironmentVariable('TIDYTAGPHONE_DISCOVERY_PORT', PChar(IntToStr(DiscoveryPort)));
-  Load(ExtractFilePath(ParamStr(0)) + 'TidyTagPhone.wfx64');
+  SetEnvironmentVariable('POCKETSERVER_INI', PChar(Work + 'pocketserver.ini')); // never TC's real ini
+  SetEnvironmentVariable('POCKETSERVER_DISCOVERY_PORT', PChar(IntToStr(DiscoveryPort)));
+  Load(ExtractFilePath(ParamStr(0)) + 'PocketServer.wfx64');
   FsInitW(1, @Progress, @Log, @Request);
   StartServer;
   try
     TestPairName;
+    TestOldIni;
     TestRootAndPairing; // the code changes after a pairing: pair once
     TestTransfer;
     TestFolders;
