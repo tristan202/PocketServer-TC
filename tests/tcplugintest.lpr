@@ -412,6 +412,9 @@ begin
   Check(FsDeleteFileW('\Testphone\Up\t2.txt') and not FileExists(Work + 'root\Up\t2.txt'), 'permanent mode deletes');
   Check(Pos('trash', LogText) = 0, 'permanent mode does not try the trash');
   SetDeleteOption('');
+  // Android keeps trashed files as .trashed-<time>-<name> in the same folder
+  WriteBytes(Work + 'root\Up\.trashed-1799792570-t3.txt', 10, 0);
+  Check(not Has('\Testphone\Up\', '.trashed-1799792570-t3.txt'), 'files in Android''s trash are not listed');
 end;
 
 function Icon(const Path: UnicodeString; Flags: Integer; out H: HICON): Integer;

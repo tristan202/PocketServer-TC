@@ -251,7 +251,9 @@ begin
     end;
   end;
   Result := TFind.Create;
-  for E in L do AddEntry(Result, E.Name, E.IsDir, E.Size, E.MTime);
+  for E in L do
+    if Pos('.trashed-', E.Name) <> 1 then // Android's trash keeps them here; F8 put them there
+      AddEntry(Result, E.Name, E.IsDir, E.Size, E.MTime);
 end;
 
 function DoAddPhone(RemoteName: PWideChar): Integer; // RemoteName: TC's MAX_PATH buffer

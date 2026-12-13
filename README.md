@@ -39,7 +39,7 @@ The plugin appears in Total Commander under **Network Neighborhood** as **Pocket
 | Copy and move | F5 and F6, both ways between the PC and the phone. Total Commander can run them in the background. Copies within the phone are done by the phone itself, so the data never crosses Wi-Fi. |
 | Rename | Shift+F6. |
 | Create folders | F7. |
-| Delete | F8. Pictures, videos and music go to Android's trash, where they can be restored for about 30 days. Other files are deleted permanently. |
+| Delete | F8. Files go to Android's trash, where they can be restored for about 30 days (Files app → Trash). A file the trash refuses is deleted permanently. Folders are deleted permanently. |
 | Thumbnails | Ctrl+Shift+F1 shows thumbnails of pictures (jpg, png, gif, bmp up to 30 MB). |
 | Rename a phone | Shift+F6 on the phone in the plugin's root. The name is only used in Total Commander. |
 | Forget a phone | F8 on the phone in the plugin's root. Only the pairing is removed. Nothing on the phone is touched. |
