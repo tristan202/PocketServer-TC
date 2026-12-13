@@ -118,7 +118,7 @@ begin
   Server := TProcess.Create(nil);
   Server.Executable := Java;
   Server.Parameters.AddStrings(['-jar', Jar, '--root', Work + 'root', '--port', IntToStr(Port),
-    '--token', 'x', '--code', '123456', '--name', 'Testphone', '--id', 'tc-test',
+    '--token', 'x', '--code', '123456', '--name', 'Testphone', '--id', 'tc-test', '--version', '9.9.9',
     '--discovery', IntToStr(DiscoveryPort)]);
   Server.Options := [poNoConsole];
   Server.Execute;
@@ -560,6 +560,30 @@ begin
   Check(V = '1.1.0.0', 'the DLL says version 1.1.0.0 (' + V + ')');
 end;
 
+procedure TestAppVersion;
+var
+  I: TPhoneInfo;
+  Ph: TPhone;
+begin
+  WriteLn('== the app''s version');
+  I.Id := 'tc-test';
+  I.Name := 'Testphone';
+  I.Host := '127.0.0.1';
+  I.Port := Port;
+  Ph := TPhone.Create(I, 'x');
+  try
+    Check(Ph.AppVersion = '', 'unknown before the first answer');
+    Ph.List('');
+    Check(Ph.AppVersion = '9.9.9', 'read from the answer (' + Ph.AppVersion + ')');
+  finally
+    Ph.Free;
+  end;
+  Check(TooOldMessage('') = 'Pocket Server on the phone is too old (version unknown): 2.0.2 or newer is needed.',
+    'too-old message without a version');
+  Check(TooOldMessage('2.0.1') = 'Pocket Server on the phone is too old (version 2.0.1): 2.0.2 or newer is needed.',
+    'too-old message with a version');
+end;
+
 procedure TestOldIni;
 begin
   WriteLn('== pairings from TidyTag Phone 1.0');
@@ -662,6 +686,7 @@ begin
     TestPairName;
     TestVersion;
     TestOldIni;
+    TestAppVersion;
     TestRootAndPairing; // the code changes after a pairing: pair once
     TestTransfer;
     TestFolders;

@@ -42,6 +42,7 @@ type
     FToken: string;
     FNet, FConn: Pointer;
     FBytesSent: Int64;
+    FAppVersion: string;
     FDownUntil, FLastProbe: QWord;
     function BackAgain: Boolean;
     procedure Connect;
@@ -70,6 +71,8 @@ type
     property Info: TPhoneInfo read FInfo;
     { Bytes sent in request bodies (the tests check that rewrites do not upload audio). }
     property BytesSent: Int64 read FBytesSent;
+    { The app's version from its last answer; '' before one, and from apps older than 2.1.6. }
+    property AppVersion: string read FAppVersion;
   end;
 
 var
@@ -83,6 +86,8 @@ function DiscoverPhones(TimeoutMs: Integer = 1500; Port: Integer = 0): TPhoneInf
 function PairPhone(const Info: TPhoneInfo; const Code: string; out Token: string): Boolean;
 { What the phone lists a pairing as: the program, then the PC. }
 function PairName(const Computer: string): string;
+{ For an app that answers 404 on an endpoint the plugin needs. }
+function TooOldMessage(const Version: string): string;
 { A paired phone from the settings, found again by broadcast if its address changed; nil if
   it is not paired or cannot be reached. }
 function PhoneByName(const Name: string): TPhone;
@@ -228,6 +233,7 @@ var
   Buf: array[0..65535] of Byte;
   Got, Len, Idx, St: DWORD;
   N: SizeInt;
+  VBuf: array[0..63] of WideChar;
 begin
   Result := nil;
   U := Path;
@@ -257,6 +263,11 @@ begin
     Idx := 0;
     if not HttpQueryInfoW(Req, HTTP_QUERY_STATUS_CODE or HTTP_QUERY_FLAG_NUMBER, @St, @Len, @Idx) then St := 0;
     Status := St;
+    StrPCopy(VBuf, 'X-TidyTag-Version');
+    Len := SizeOf(VBuf);
+    Idx := 0;
+    if HttpQueryInfoW(Req, HTTP_QUERY_CUSTOM, @VBuf[0], @Len, @Idx) then
+      FAppVersion := UTF8Encode(UnicodeString(PWideChar(@VBuf[0])));
     N := 0;
     repeat
       Got := 0;
@@ -526,6 +537,14 @@ begin
   finally
     closesocket(S);
   end;
+end;
+
+function TooOldMessage(const Version: string): string;
+var
+  V: string;
+begin
+  if Version = '' then V := 'version unknown' else V := 'version ' + Version;
+  Result := 'Pocket Server on the phone is too old (' + V + '): 2.0.2 or newer is needed.';
 end;
 
 function PairName(const Computer: string): string;

@@ -454,6 +454,7 @@ var
   P: TPhone;
 begin
   Result := False;
+  P := nil;
   EnterCriticalSection(Lock);
   try
     try
@@ -480,7 +481,7 @@ begin
     except
       on X: Exception do
         if Pos('/v1/delete', X.Message) > 0 then // an app from before the endpoint answers 404 on its path
-          Tell('Update Pocket Server on the phone: this version cannot delete files.')
+          if P <> nil then Tell(TooOldMessage(P.AppVersion)) else Tell(TooOldMessage(''))
         else LogLine(MSGTYPE_IMPORTANTERROR, X.Message);
     end;
   finally
