@@ -69,6 +69,19 @@ begin
   Result := False;
 end;
 
+{ [Options] in the plugin's ini; Delete=trash|permanent is the only one. }
+function Option(const Name, Default: string): string;
+var
+  Ini: TIniFile;
+begin
+  Ini := TIniFile.Create(PhoneSettingsFile);
+  try
+    Result := Ini.ReadString('Options', Name, Default);
+  finally
+    Ini.Free;
+  end;
+end;
+
 { Names the user gave phones in TC: [Aliases] <phone's own name>=<shown name>, in the plugin's ini.
   shortcut: keyed by the phone's own name, so renaming the phone in Android drops the alias; key by id if that bites }
 function ShownName(const Real: string): string;
@@ -455,6 +468,12 @@ begin
       end;
       P := PhoneFor(Name);
       if P = nil then Exit;
+      // Android's trash first (restorable for about 30 days); it only takes media files
+      if not SameText(Option('Delete', 'trash'), 'permanent') then
+      begin
+        if Length(P.Trash([Rel])) = 0 then Exit(True);
+        LogLine(MSGTYPE_DETAILS, Rel + ': not accepted by the trash, deleted permanently');
+      end;
       P.Delete(Rel);
       Result := True;
     except

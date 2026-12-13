@@ -8,7 +8,7 @@ program tcplugintest;
 {$codepage utf8}
 
 uses
-  Windows, Classes, SysUtils, Process, PhoneClient;
+  Windows, Classes, SysUtils, IniFiles, Process, PhoneClient;
 
 const
   Port = 47230;
@@ -61,6 +61,7 @@ var
   FsRenMovFileW: TFsRenMovFileW;
   FsSetTimeW: TFsSetTimeW;
   FsGetBackgroundFlags: TFsGetBackgroundFlags;
+  LogText: string = '';
   SlowThread: TThreadID = 0; // progress calls from this thread take 300 ms (a slow transfer)
   Messages: Integer = 0;
   AbortAfter: Integer = 0; // the progress callback cancels on this call (0 = never)
@@ -91,6 +92,7 @@ end;
 procedure Log(PluginNr, MsgType: Integer; LogString: PWideChar); stdcall;
 begin
   WriteLn('   log  ', UTF8Encode(UnicodeString(LogString)));
+  LogText := LogText + UTF8Encode(UnicodeString(LogString)) + LineEnding;
 end;
 
 function Request(PluginNr, RequestType: Integer; CustomTitle, CustomText, ReturnedText: PWideChar;
@@ -380,6 +382,33 @@ begin
   Running := False;
 end;
 
+procedure SetDeleteOption(const V: string);
+begin
+  with TIniFile.Create(Work + 'pocketserver.ini') do
+  try
+    if V = '' then DeleteKey('Options', 'Delete') else WriteString('Options', 'Delete', V);
+  finally
+    Free;
+  end;
+end;
+
+procedure TestTrash;
+begin
+  WriteLn('== delete: trash first');
+  // the desktop storage refuses every trash request, like Android does for non-media files
+  WriteBytes(Work + 'root\Up\t1.txt', 10, 0);
+  LogText := '';
+  Check(FsDeleteFileW('\Testphone\Up\t1.txt') and not FileExists(Work + 'root\Up\t1.txt'),
+    'trash mode deletes a file the trash refuses');
+  Check(Pos('Up/t1.txt: not accepted by the trash, deleted permanently', LogText) > 0, 'and says so in the log');
+  SetDeleteOption('permanent');
+  WriteBytes(Work + 'root\Up\t2.txt', 10, 0);
+  LogText := '';
+  Check(FsDeleteFileW('\Testphone\Up\t2.txt') and not FileExists(Work + 'root\Up\t2.txt'), 'permanent mode deletes');
+  Check(Pos('trash', LogText) = 0, 'permanent mode does not try the trash');
+  SetDeleteOption('');
+end;
+
 procedure TestBackground;
 var
   D: TDownload;
@@ -572,6 +601,7 @@ begin
     TestTransfer;
     TestFolders;
     TestBackground;
+    TestTrash;
     TestRenamePhone;
     TestUnreachable;
     TestForget;
