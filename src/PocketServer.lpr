@@ -5,7 +5,8 @@ library PocketServer;
   lists the paired phones plus "Add phone..."; below a phone is its shared storage. }
 
 {$mode objfpc}{$H+}
-{$R version.res} // build.ps1 makes it from version.rc with fpcres
+{$R version.res}
+{$R icons.res} // build.ps1 makes it from version.rc with fpcres
 
 uses
   Windows, Classes, SysUtils, IniFiles, PhoneClient, WfxPlugin;
@@ -523,7 +524,38 @@ var
   Pct: Integer;
 begin
   if Total > 0 then Pct := Done * 100 div Total else Pct := 100;
-  Result := Assigned(ProgressW) and (ProgressW(PluginNr, Src, Dst, Pct) <> 0);
+  Result := (Src <> nil) and Assigned(ProgressW) and (ProgressW(PluginNr, Src, Dst, Pct) <> 0);
+end;
+
+{ Downloads Rel into Local, with progress unless Src is nil; never leaves a half file. }
+function Fetch(P: TPhone; const Rel: string; const E: TPhoneEntry; const Local: UnicodeString;
+  Src, Dst: PWideChar): Integer;
+var
+  F: TFileStream;
+  B: TBytes;
+  Done: Int64;
+  T: TFileTime;
+begin
+  Result := FS_FILE_READERROR;
+  F := TFileStream.Create(UTF8Encode(Local), fmCreate);
+  try
+    Done := 0;
+    if ProgressAbort(Src, Dst, 0, E.Size) then Exit(FS_FILE_USERABORT);
+    while Done < E.Size do
+    begin
+      B := P.Read(Rel, Done, BlockSize);
+      if Length(B) = 0 then Exit; // the file got shorter on the phone
+      F.WriteBuffer(B[0], Length(B));
+      Inc(Done, Length(B));
+      if ProgressAbort(Src, Dst, Done, E.Size) then Exit(FS_FILE_USERABORT);
+    end;
+    T := MsToFileTime(E.MTime);
+    SetFileTime(F.Handle, nil, nil, @T);
+    Result := FS_FILE_OK;
+  finally
+    F.Free;
+    if Result <> FS_FILE_OK then SysUtils.DeleteFile(UTF8Encode(Local));
+  end;
 end;
 
 function FileTimeToMs(const T: TFileTime): Int64;
@@ -536,12 +568,7 @@ var
   P: TPhone;
   Rel: string;
   E: TPhoneEntry;
-  F: TFileStream;
-  B: TBytes;
-  Done: Int64;
-  T: TFileTime;
   Local: UnicodeString;
-  Ok: Boolean;
 begin
   P := nil;
   try
@@ -553,26 +580,8 @@ begin
       if not TransferFile(RemoteName, P, Rel) then Exit;
       if not P.Stat(Rel, E) then Exit(FS_FILE_NOTFOUND);
       if E.IsDir then Exit(FS_FILE_NOTSUPPORTED);
-      Ok := False;
-      F := TFileStream.Create(UTF8Encode(Local), fmCreate);
-      try
-        Done := 0;
-        if ProgressAbort(RemoteName, LocalName, 0, E.Size) then Exit(FS_FILE_USERABORT);
-        while Done < E.Size do
-        begin
-          B := P.Read(Rel, Done, BlockSize);
-          if Length(B) = 0 then Exit; // the file got shorter on the phone
-          F.WriteBuffer(B[0], Length(B));
-          Inc(Done, Length(B));
-          if ProgressAbort(RemoteName, LocalName, Done, E.Size) then Exit(FS_FILE_USERABORT);
-        end;
-        T := MsToFileTime(E.MTime);
-        SetFileTime(F.Handle, nil, nil, @T);
-        Ok := True;
-      finally
-        F.Free;
-        if not Ok then SysUtils.DeleteFile(UTF8Encode(Local)); // never leave a half file
-      end;
+      Result := Fetch(P, Rel, E, Local, RemoteName, LocalName);
+      if Result <> FS_FILE_OK then Exit;
       if CopyFlags and FS_COPYFLAGS_MOVE <> 0 then P.Delete(Rel);
       Result := FS_FILE_OK;
     except
@@ -760,6 +769,56 @@ begin
   end;
 end;
 
+{ Own icons for the phones in the root and for "Add phone..."; TC's own for everything else. }
+function FsExtractCustomIconW(RemoteName: PWideChar; ExtractFlags: Integer; var TheIcon: HICON): Integer; stdcall;
+var
+  S: UnicodeString;
+  Id, Size: Integer;
+begin
+  Result := FS_ICON_USEDEFAULT;
+  S := RemoteName;
+  while (S <> '') and (S[Length(S)] = '\') do Delete(S, Length(S), 1);
+  if (Length(S) < 2) or (Pos('\', Copy(S, 2, MaxInt)) > 0) then Exit; // not a root entry
+  if UTF8Encode(Copy(S, 2, MaxInt)) = AddPhone then Id := 2 else Id := 1;
+  if ExtractFlags and FS_ICONFLAG_SMALL <> 0 then Size := 16 else Size := 32;
+  TheIcon := LoadImageW(HInstance, MAKEINTRESOURCEW(Id), IMAGE_ICON, Size, Size, 0);
+  if TheIcon <> 0 then Result := FS_ICON_EXTRACTED_DESTROY;
+end;
+
+{ Thumbnails: TC makes them from a local copy of the picture, which it deletes afterwards. }
+function FsGetPreviewBitmapW(RemoteName: PWideChar; Width, Height: Integer; var ReturnedBitmap: HBITMAP): Integer; stdcall;
+const
+  MaxPreview = 30 * 1048576;
+var
+  P: TPhone;
+  Rel, Ext, Dir: string;
+  E: TPhoneEntry;
+  G: TGUID;
+  Local: UnicodeString;
+begin
+  Result := FS_BITMAP_NONE;
+  P := nil;
+  try
+    try
+      Ext := LowerCase(ExtractFileExt(UTF8Encode(UnicodeString(RemoteName))));
+      if Pos(' ' + Ext + ' ', ' .jpg .jpeg .png .gif .bmp ') = 0 then Exit;
+      if not TransferFile(RemoteName, P, Rel) then Exit;
+      if not P.Stat(Rel, E) or E.IsDir or (E.Size > MaxPreview) then Exit;
+      Dir := GetTempDir + 'PocketServer\';
+      ForceDirectories(Dir);
+      CreateGUID(G);
+      Local := UTF8Decode(Dir + Copy(GUIDToString(G), 2, 36) + Ext);
+      if Fetch(P, Rel, E, Local, nil, nil) <> FS_FILE_OK then Exit;
+      StrPLCopy(RemoteName, Local, MAX_PATH - 1);
+      Result := FS_BITMAP_EXTRACT_YOURSELF_ANDDELETE or FS_BITMAP_CACHE;
+    except
+      on X: Exception do LogLine(MSGTYPE_DETAILS, X.Message);
+    end;
+  finally
+    P.Free;
+  end;
+end;
+
 { TC may run uploads and downloads on its background threads, and asks the user first. }
 function FsGetBackgroundFlags: Integer; stdcall;
 begin
@@ -767,7 +826,7 @@ begin
 end;
 
 exports
-  FsGetBackgroundFlags,
+  FsGetBackgroundFlags, FsExtractCustomIconW, FsGetPreviewBitmapW,
   FsInit, FsInitW, FsSetDefaultParams, FsGetDefRootName,
   FsFindFirst, FsFindNext, FsFindFirstW, FsFindNextW, FsFindClose,
   FsExecuteFileW, FsDeleteFileW, FsGetFileW, FsPutFileW, FsMkDirW, FsRemoveDirW,

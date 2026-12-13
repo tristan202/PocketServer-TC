@@ -40,6 +40,8 @@ type
   TFsRemoveDirW = function(RemoteName: PWideChar): BOOL; stdcall;
   TFsRenMovFileW = function(OldName, NewName: PWideChar; Move, OverWrite: BOOL; RemoteInfo: Pointer): Integer; stdcall;
   TFsGetBackgroundFlags = function: Integer; stdcall;
+  TFsExtractCustomIconW = function(RemoteName: PWideChar; ExtractFlags: Integer; var TheIcon: HICON): Integer; stdcall;
+  TFsGetPreviewBitmapW = function(RemoteName: PWideChar; Width, Height: Integer; var Bitmap: HBITMAP): Integer; stdcall;
   TFsSetTimeW = function(RemoteName: PWideChar; CreationTime, LastAccessTime, LastWriteTime: PFileTime): BOOL; stdcall;
 
 var
@@ -61,6 +63,8 @@ var
   FsRenMovFileW: TFsRenMovFileW;
   FsSetTimeW: TFsSetTimeW;
   FsGetBackgroundFlags: TFsGetBackgroundFlags;
+  FsExtractCustomIconW: TFsExtractCustomIconW;
+  FsGetPreviewBitmapW: TFsGetPreviewBitmapW;
   LogText: string = '';
   SlowThread: TThreadID = 0; // progress calls from this thread take 300 ms (a slow transfer)
   Messages: Integer = 0;
@@ -409,6 +413,65 @@ begin
   SetDeleteOption('');
 end;
 
+function Icon(const Path: UnicodeString; Flags: Integer; out H: HICON): Integer;
+var
+  Buf: array[0..MAX_PATH - 1] of WideChar;
+begin
+  StrPLCopy(Buf, Path, MAX_PATH - 1);
+  H := 0;
+  Result := FsExtractCustomIconW(Buf, Flags, H);
+end;
+
+function Preview(const Path: UnicodeString; out Local: string): Integer;
+var
+  Buf: array[0..MAX_PATH - 1] of WideChar;
+  B: HBITMAP;
+begin
+  StrPLCopy(Buf, Path, MAX_PATH - 1);
+  B := 0;
+  Result := FsGetPreviewBitmapW(Buf, 96, 96, B);
+  Local := UTF8Encode(UnicodeString(PWideChar(@Buf[0])));
+end;
+
+function TempCount: Integer;
+var
+  R: TSearchRec;
+begin
+  Result := 0;
+  if FindFirst(GetTempDir + 'PocketServer\*', faAnyFile, R) = 0 then
+  begin
+    repeat
+      if R.Attr and faDirectory = 0 then Inc(Result);
+    until FindNext(R) <> 0;
+    FindClose(R);
+  end;
+end;
+
+procedure TestIconsAndPreviews;
+var
+  H: HICON;
+  L: string;
+  N: Integer;
+begin
+  WriteLn('== icons and thumbnails');
+  Check((Icon('\Testphone', 1, H) = 2) and (H <> 0), 'a paired phone has its own small icon');
+  if H <> 0 then DestroyIcon(H);
+  Check((Icon('\Testphone', 0, H) = 2) and (H <> 0), 'and a large one');
+  if H <> 0 then DestroyIcon(H);
+  Check((Icon('\Add phone...', 1, H) = 2) and (H <> 0), 'Add phone... has its own icon');
+  if H <> 0 then DestroyIcon(H);
+  Check(Icon('\Testphone\top.bin', 1, H) = 0, 'files on the phone use TC''s own icons');
+
+  WriteBytes(Work + 'root\Up\pic.jpg', 70000, 2);
+  Check(Preview('\Testphone\Up\pic.jpg', L) = 3 or 256, 'a picture is fetched for TC to make the thumbnail');
+  Check(SameBytes(L, Work + 'root\Up\pic.jpg'), 'and the local copy is the picture');
+  DeleteFile(L);
+  Check(Preview('\Testphone\top.bin', L) = 0, 'no thumbnail for a non-picture');
+  WriteBytes(Work + 'root\Up\huge.jpg', 31 * 1048576, 2);
+  N := TempCount;
+  Check((Preview('\Testphone\Up\huge.jpg', L) = 0) and (TempCount = N), 'a picture over 30 MB is not fetched');
+end;
+
 procedure TestBackground;
 var
   D: TDownload;
@@ -557,6 +620,8 @@ begin
   Pointer(FsRenMovFileW) := P('FsRenMovFileW');
   Pointer(FsSetTimeW) := P('FsSetTimeW');
   Pointer(FsGetBackgroundFlags) := P('FsGetBackgroundFlags');
+  Pointer(FsExtractCustomIconW) := P('FsExtractCustomIconW');
+  Pointer(FsGetPreviewBitmapW) := P('FsGetPreviewBitmapW');
   P('FsInit');
   P('FsFindFirst');
   P('FsFindNext');
@@ -602,6 +667,7 @@ begin
     TestFolders;
     TestBackground;
     TestTrash;
+    TestIconsAndPreviews;
     TestRenamePhone;
     TestUnreachable;
     TestForget;

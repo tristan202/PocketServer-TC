@@ -8,6 +8,8 @@ try {
   $fpcres = Join-Path (Split-Path $Fpc) 'fpcres.exe'
   & $fpcres src\version.rc -o src\version.res -of res
   if ($LASTEXITCODE -ne 0) { throw 'resource build failed' }
+  & $fpcres src\icons.rc -o src\icons.res -of res
+  if ($LASTEXITCODE -ne 0) { throw 'resource build failed' }
   & $Fpc -Mobjfpc -Sh -O2 -Fusrc -FUlib -FEbin '-oPocketServer.wfx64' src\PocketServer.lpr
   if ($LASTEXITCODE -ne 0) { throw 'plugin build failed' }
   & $Fpc -Mobjfpc -Sh -Fusrc -FUlib -FEbin tests\tcplugintest.lpr
