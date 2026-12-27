@@ -69,26 +69,21 @@ there to lock the PC out.
 
 ## Building
 
-You need [Free Pascal](https://www.freepascal.org/) 3.2.2 for x86_64-win64, for example from a
-Lazarus install. Run:
+You need [Rust](https://rustup.rs/) with the MSVC toolchain (`x86_64-pc-windows-msvc`). Run:
 
 ```powershell
-.\build.ps1 -Version 1.1.0
+.\build.ps1
 ```
 
-This builds three files in `bin\`:
-
-- `PocketServer.wfx64`
-- the install zip `PocketServer-1.1.0.zip`
-- the test program `tcplugintest.exe`
-
-If `fpc.exe` is not in `C:\lazarus\fpc\3.2.2\bin\x86_64-win64\`, pass its path with `-Fpc`.
+This builds `PocketServer.wfx64` and the install zip `PocketServer-<version>.zip` in `bin\`. The
+version comes from `Cargo.toml`.
 
 ## Tests
 
-`tests\tcplugintest.lpr` loads the plugin DLL and calls its Total Commander functions. It runs
-against `companion-desktop.jar`, the Pocket Server for the desktop, which serves a
-scratch folder like a phone. Build the jar in the TidyTag repository with JDK 17:
+`cargo test` runs the tests that need nothing else. `tests\plugin.rs` builds the plugin DLL, loads it
+and calls its functions like Total Commander does. It runs against `companion-desktop.jar`, the
+Pocket Server for the desktop, which serves a scratch folder like a phone. Build the jar in the
+TidyTag repository with JDK 17:
 
 ```powershell
 companion\gradlew.bat -p companion :core:desktopJar
@@ -97,31 +92,33 @@ companion\gradlew.bat -p companion :core:desktopJar
 Then run:
 
 ```powershell
-bin\tcplugintest.exe C:\Temp\tc <path to companion-desktop.jar> [<path to java.exe>]
+$env:POCKETSERVER_TEST_JAR = '<path to companion-desktop.jar>'
+$env:POCKETSERVER_TEST_JAVA = '<path to java.exe>' # not needed when java is on the PATH
+cargo test -- --include-ignored
 ```
 
-The test covers:
+The tests cover:
 
-- pairing and listing
 - pairing, listing, and pairings carried over from TidyTag Phone 1.0
 - uploads and downloads: empty files, the 4 MB block border, names with æøå and Ω, file dates,
   overwrite, cancelling and moving
 - browsing during a background copy
 - folders, renaming and copying on the phone, and deleting with and without the trash
-- icons and thumbnails, the DLL's version, and the app's version
+- icons and thumbnails, the DLL's version, and an app that is too old
 - renaming and forgetting phones
-- a phone that cannot be reached
+- a phone that cannot be reached, and one that misses the first search
 
-The test only touches the scratch folder.
+The tests only touch a scratch folder in `%TEMP%`.
 
 ## Files
 
 | File | Contents |
 |---|---|
-| `src/PocketServer.lpr` | The plugin: Total Commander's Fs* functions |
-| `src/wfxplugin.pas` | The parts of Total Commander's plugin interface (`fsplugin.h`) the plugin uses |
-| `src/phoneclient.pas` | Pocket Server protocol client, copied from TidyTag 1.x |
-| `src/version.rc`, `src/icons.rc`, `res/` | Version info and icons; `tools/make-icons.py` draws the icons |
+| `src/lib.rs` | The plugin: Total Commander's Fs* functions |
+| `src/tc.rs` | The parts of Total Commander's plugin interface (`fsplugin.h`) the plugin uses |
+| `src/client.rs` | Pocket Server protocol client, copied from TidyTag |
+| `src/ini.rs` | The settings file, copied from TidyTag |
+| `build.rs`, `res/` | Version info and icons; `tools/make-icons.py` draws the icons |
 | `pluginst.inf` | Install information for Total Commander |
 
 The protocol is described in TidyTag's
